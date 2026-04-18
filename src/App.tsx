@@ -59,8 +59,11 @@ export default function App() {
   const [showQuiz, setShowQuiz] = useState(false);
   const [quizScore, setQuizScore] = useState<{ correct: number; total: number } | null>(null);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [visibleQuizCount, setVisibleQuizCount] = useState(3);
 
   const contentRef = useRef<HTMLDivElement>(null);
+  const pdfRef = useRef<HTMLDivElement>(null);
 
   // Fetch chapters when class or subject changes
   useEffect(() => {
@@ -155,15 +158,73 @@ export default function App() {
   };
 
   const downloadPDF = async () => {
-    if (!contentRef.current || !content) return;
-    const canvas = await html2canvas(contentRef.current);
-    const imgData = canvas.toDataURL('image/png');
-    const pdf = new jsPDF('p', 'mm', 'a4');
-    const imgProps = pdf.getImageProperties(imgData);
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-    pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-    pdf.save(`${content.title.replace(/\s+/g, '_')}_StudyGuide.pdf`);
+    if (!pdfRef.current || !content) return;
+    
+    const element = pdfRef.current;
+    
+    // Create a temporary watermark overlay
+    const watermark = document.createElement('div');
+    watermark.innerText = 'Madhavi Prasad';
+    watermark.style.cssText = `
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-45deg);
+      font-size: 80px;
+      color: #E2E8F0;
+      opacity: 0.3;
+      z-index: 9999;
+      pointer-events: none;
+      white-space: nowrap;
+      font-weight: bold;
+      user-select: none;
+    `;
+    element.style.position = 'relative';
+    element.appendChild(watermark);
+
+    try {
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#F8FAFC', // Consistent background
+        logging: false,
+        height: element.scrollHeight,
+        windowHeight: element.scrollHeight
+      });
+      
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      
+      const imgWidth = pageWidth;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      // Add first page
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      // Add subsequent pages if content is longer than one page
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+
+      pdf.save(`${content.title.replace(/\s+/g, '_')}_StudyGuide.pdf`);
+    } catch (err) {
+      console.error('PDF Generation Error:', err);
+    } finally {
+      // Remove watermark after capture
+      if (element.contains(watermark)) {
+        element.removeChild(watermark);
+      }
+    }
   };
 
   const selectSuggestedTopic = (suggestedTitle: string) => {
@@ -183,7 +244,7 @@ export default function App() {
       {/* Header */}
       <header className="max-w-7xl mx-auto flex justify-between items-center mb-6">
         <div className="text-2xl font-extrabold text-primary-indigo tracking-tighter">EDUQUEST.AI</div>
-        <div className="text-[12px] font-semibold uppercase bg-indigo-50 text-primary-indigo px-3 py-1 rounded-full border border-indigo-100">
+        <div className="text-[12px] font-semibold uppercase bg-[#EEF2FF] text-primary-indigo px-3 py-1 rounded-full border border-indigo-100">
           Faculty Dashboard
         </div>
       </header>
@@ -298,7 +359,7 @@ export default function App() {
           <section className={`${cardBase} lg:col-span-1 min-h-[500px]`}>
             {!content && !isLoading && (
               <div className="flex-grow flex flex-col items-center justify-center text-center p-10">
-                <div className="bg-indigo-50 p-6 rounded-full mb-6">
+                <div className="bg-[#EEF2FF] p-6 rounded-full mb-6">
                   <Lightbulb className="w-12 h-12 text-primary-indigo" />
                 </div>
                 <h2 className="text-2xl font-bold mb-2">Ready to Study?</h2>
@@ -322,39 +383,102 @@ export default function App() {
                 animate={{ opacity: 1 }}
                 className="flex flex-col h-full"
               >
-                <h3 className={headerLabel}>Chapter Summary & Formulas</h3>
+                <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-4">
+                  <h3 className={headerLabel}>Study Guide & Formulas</h3>
+                  <div className="relative w-full md:w-64">
+                    <input 
+                      type="text"
+                      placeholder="Search content..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full bg-gray-50 border border-bento-border rounded-full text-[12px] px-4 py-2 pl-9 focus:ring-2 focus:ring-primary-indigo outline-none"
+                    />
+                    <BookOpen className="absolute left-3 top-2.5 text-gray-400 w-3.5 h-3.5" />
+                  </div>
+                </div>
                 
                 <div ref={contentRef} className="flex-grow bg-[#F8FAFC] rounded-[12px] border border-dashed border-[#CBD5E1] p-6 mb-6 overflow-y-auto custom-scrollbar">
-                  <div className="text-xl font-bold text-primary-indigo mb-4">{content.title}</div>
-                  <p className="text-[13px] leading-relaxed text-text-muted mb-8 italic">
-                    {content.summary}
-                  </p>
+                  <div ref={pdfRef} className="p-1">
+                    <div className="text-xl font-bold text-primary-indigo mb-2">{content.title}</div>
+                    
+                    {(!searchQuery || content.synopsis.toLowerCase().includes(searchQuery.toLowerCase())) && (
+                      <div className="mb-6 pb-6 border-b border-gray-100">
+                        <div className="text-[11px] font-bold text-[#818CF8] uppercase tracking-widest mb-1">Synopsis</div>
+                        <p className="text-[13px] font-medium text-gray-800 leading-relaxed italic">
+                          {content.synopsis}
+                        </p>
+                      </div>
+                    )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 auto-rows-auto">
-                    {content.formulas.map((f, i) => (
-                      <div key={i} className="p-5 bg-white rounded-xl border border-bento-border group hover:border-indigo-300 transition-colors">
-                        <div className="text-[14px] font-bold text-gray-900 mb-4">{f.name}</div>
-                        <div className="font-mono text-[20px] text-center my-6 text-gray-600">
-                          {f.formula}
+                    {(!searchQuery || content.summary.toLowerCase().includes(searchQuery.toLowerCase())) && (
+                      <div className="mb-8">
+                        <div className="text-[11px] font-bold text-[#818CF8] uppercase tracking-widest mb-2">Core Concept</div>
+                        <p className="text-[13px] leading-relaxed text-text-muted italic">
+                          {content.summary}
+                        </p>
+                      </div>
+                    )}
+
+                    {content.highlights && content.highlights.length > 0 && (
+                      <div className="mb-8 p-4 bg-[#FFFBEB] rounded-xl border border-amber-100">
+                        <div className="text-[11px] font-bold text-[#D97706] uppercase tracking-widest mb-3 flex items-center gap-2">
+                          <Lightbulb className="w-3.5 h-3.5" />
+                          Key Highlights
                         </div>
-                        <p className="text-[11px] text-text-muted">{f.description}</p>
+                        <div className="space-y-2">
+                          {content.highlights.filter(h => !searchQuery || h.toLowerCase().includes(searchQuery.toLowerCase())).map((h, i) => (
+                            <div key={i} className="flex items-start gap-2 text-[12px] text-amber-900 font-medium">
+                              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                              {h}
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    ))}
-                  </div>
+                    )}
 
-                  {content.importantNotes.length > 0 && (
-                    <div className="mt-8 pt-8 border-t border-gray-200">
-                      <div className="text-[14px] font-bold mb-4">Exam Specific Notes</div>
-                      <div className="grid grid-cols-1 gap-2">
-                        {content.importantNotes.map((note, i) => (
-                          <div key={i} className="flex items-center gap-2 text-[12px] text-gray-600 bg-white p-2 rounded-lg border border-gray-100">
-                            <CheckCircle2 className="w-4 h-4 text-secondary-green shrink-0" />
-                            {note}
-                          </div>
-                        ))}
+                    {content.definitions.length > 0 && (
+                      <div className="mb-8">
+                        <div className="text-[11px] font-bold text-[#818CF8] uppercase tracking-widest mb-3">Key Definitions</div>
+                        <div className="grid grid-cols-1 gap-3">
+                          {content.definitions.filter(d => !searchQuery || d.term.toLowerCase().includes(searchQuery.toLowerCase()) || d.meaning.toLowerCase().includes(searchQuery.toLowerCase())).map((d, i) => (
+                            <div key={i} className="bg-white p-3 rounded-lg border border-gray-100 flex flex-col gap-1">
+                              <span className="text-[13px] font-bold text-gray-900">{d.term}</span>
+                              <span className="text-[12px] text-text-muted">{d.meaning}</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
+                    )}
+
+                    <div className="text-[11px] font-bold text-[#818CF8] uppercase tracking-widest mb-4">Formula Bank</div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 auto-rows-auto">
+                      {content.formulas.filter(f => !searchQuery || f.name.toLowerCase().includes(searchQuery.toLowerCase()) || f.formula.toLowerCase().includes(searchQuery.toLowerCase()) || f.description.toLowerCase().includes(searchQuery.toLowerCase())).map((f, i) => (
+                        <div key={i} className="p-5 bg-white rounded-xl border border-bento-border group hover:border-indigo-300 transition-colors shadow-sm">
+                          <div className="text-[14px] font-bold text-gray-900 mb-2">{f.name}</div>
+                          
+                          <div className="my-4 p-4 bg-[#EEF2FF] rounded-lg border border-indigo-100 flex items-center justify-center">
+                            <div className="text-[20px] font-medium text-primary-indigo text-center italic font-serif tracking-wide">{f.formula}</div>
+                          </div>
+
+                          <p className="text-[11px] text-text-muted">{f.description}</p>
+                        </div>
+                      ))}
                     </div>
-                  )}
+
+                    {content.importantNotes.length > 0 && (
+                      <div className="mt-8 pt-8 border-t border-gray-200">
+                        <div className="text-[11px] font-bold text-[#818CF8] uppercase tracking-widest mb-4">Exam Specific Insight</div>
+                        <div className="grid grid-cols-1 gap-2">
+                          {content.importantNotes.filter(n => !searchQuery || n.toLowerCase().includes(searchQuery.toLowerCase())).map((note, i) => (
+                            <div key={i} className="flex items-center gap-2 text-[12px] text-gray-600 bg-white p-2 rounded-lg border border-gray-100">
+                              <CheckCircle2 className="w-4 h-4 text-secondary-green shrink-0" />
+                              {note}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <button 
@@ -378,7 +502,7 @@ export default function App() {
                 </div>
                 
                 <div className="flex-grow space-y-4 overflow-y-auto pr-2 custom-scrollbar">
-                  {quiz.map((q, qIdx) => (
+                  {quiz.slice(0, visibleQuizCount).map((q, qIdx) => (
                     <div key={qIdx} className="bg-[#FFFBEB] border border-[#FEF3C7] rounded-[12px] p-5">
                       <p className="text-[13px] font-semibold mb-4 text-gray-900">
                         <span className="text-accent-amber">Q{qIdx+1}:</span> {q.question}
@@ -415,6 +539,16 @@ export default function App() {
                       )}
                     </div>
                   ))}
+
+                  {visibleQuizCount < quiz.length && !quizScore && (
+                    <button 
+                      onClick={() => setVisibleQuizCount(prev => prev + 3)}
+                      className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-amber-200 rounded-xl text-amber-600 font-bold text-[12px] hover:bg-amber-50 transition-colors"
+                    >
+                      <ListTodo className="w-4 h-4" />
+                      Show More Questions
+                    </button>
+                  )}
                 </div>
 
                 {!quizScore ? (
@@ -426,7 +560,7 @@ export default function App() {
                     Submit Answers
                   </button>
                 ) : (
-                  <div className="mt-6 flex items-center justify-between p-4 bg-indigo-50 border border-indigo-100 rounded-xl">
+                  <div className="mt-6 flex items-center justify-between p-4 bg-[#EEF2FF] border border-indigo-100 rounded-xl">
                     <div className="font-bold text-primary-indigo">Score: {quizScore.correct}/{quizScore.total}</div>
                     <button onClick={() => { setQuizScore(null); setSelectedAnswers({}); setShowQuiz(false); }} className="text-[12px] font-bold underline">
                       Retake Quiz

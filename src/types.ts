@@ -5,8 +5,11 @@ export type Subject = 'Physics' | 'Chemistry' | 'Mathematics' | 'Biology' | 'Sci
 
 export interface StudyContent {
   title: string;
+  synopsis: string;
   summary: string;
   keyTopics: string[];
+  highlights: string[];
+  definitions: { term: string; meaning: string }[];
   formulas: { name: string; formula: string; description: string }[];
   importantNotes: string[];
 }

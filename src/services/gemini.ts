@@ -70,10 +70,19 @@ export async function generateStudyContent(
   Provide the output in JSON format with the following structure:
   {
     "title": "Clear Title",
-    "summary": "Concise summary focusing on ${scope === 'Topic Specific' ? 'the specific topic' : 'the full chapter'}",
+    "synopsis": "A very brief (1-2 sentence) overview of why this topic matters.",
+    "summary": "Concise summary focusing on ${scope === 'Topic Specific' ? 'the specific topic' : 'the full chapter'}. Include key principles.",
     "keyTopics": ["Important topic 1", "Important topic 2"],
+    "highlights": ["Key takeaway 1", "Key takeaway 2"],
+    "definitions": [
+       { "term": "Term Name", "meaning": "Simple explanation" }
+    ],
     "formulas": [
-      { "name": "Formula Name", "formula": "LaTeX or plain text formula", "description": "What it represents" }
+      { 
+        "name": "Formula Name", 
+        "formula": "The formula in professional mathematical typography. Use standard symbols and unicode characters for clarity (e.g., Use 'Δ' instead of 'Delta', '×' instead of '*', 'v²' instead of 'v^2', 'm₁' instead of 'm1'). Ensure the format is mathematically accurate and elegant.", 
+        "description": "What it represents and SI units if applicable" 
+      }
     ],
     "importantNotes": ["Critical point for ${exam} exam", "Common trap for students"]
   }`;
