@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bento-bg: #F0F2F5;
+  --color-bento-card: #FFFFFF;
+  --color-primary-indigo: #4F46E5;
+  --color-secondary-green: #10B981;
+  --color-accent-amber: #F59E0B;
+  --color-text-main: #1F2937;
+  --color-text-muted: #6B7280;
+  --color-bento-border: #E5E7EB;
+  
+  --shadow-bento: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  --radius-bento-card: 20px;
+  --radius-bento-inner: 12px;
+}
+
+body {
+  background-color: var(--color-bento-bg);
+  color: var(--color-text-main);
+}
